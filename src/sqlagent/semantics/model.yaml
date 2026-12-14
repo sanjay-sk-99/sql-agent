@@ -1,0 +1,39 @@
+# The hand-written semantic layer (ARCHITECTURE.md section 8).
+# Holds what schema introspection CANNOT tell the model.
+#
+# Two lessons learned while tuning this file against the eval set:
+#   1. Canonical SQL fragments beat prose rules. A small model copies a
+#      fragment reliably but drops a sentence when several rules apply.
+#   2. Length costs adherence. At ~2500 chars of prose the model began
+#      dropping rules it had followed at ~1500. Keep every rule to one line.
+
+# NOTE: these keys are DESCRIPTIONS, not identifiers. An earlier version used
+# short names like `money_usd` and the model emitted `SELECT money_usd` as if it
+# were a column. Phrase each key as a sentence so it cannot be mistaken for SQL.
+patterns:
+  "to filter to active employees, write":   "WHERE e.status = 'A'"
+  "to join current salaries, write":        "JOIN hr.salaries s ON s.employee_id = e.id AND s.end_date IS NULL"
+  "to join active projects, write":         "JOIN hr.project_members pm ON pm.employee_id = e.id JOIN hr.projects p ON p.id = pm.project_id AND p.ended_on IS NULL"
+  "to output one salary in dollars, write": "s.amount_cents / 100.0"
+  "to total salaries in dollars, write":    "SUM(s.amount_cents) / 100.0"
+  "to average salaries in dollars, write":  "AVG(s.amount_cents) / 100.0"
+  "to count PTO days, write":               "COUNT(*) with WHERE a.entry_type = 'PTO'"
+
+rules:
+  - "Always alias tables with these exact letters, even in a single-table query with no join: hr.employees AS e, hr.salaries AS s, hr.departments AS d, hr.attendance AS a, hr.projects AS p, hr.project_members AS pm. The patterns above use e.status, s.end_date and so on -- those only resolve if the table was introduced with that alias in FROM or JOIN."
+  - "ALWAYS add WHERE e.status = 'A' when the query touches hr.employees -- when listing, when counting, when averaging, when ranking, all of them. Only omit it if the question explicitly asks about terminated or on-leave staff."
+  - "ALWAYS add AND s.end_date IS NULL to every hr.salaries join -- when listing, when summing, when averaging, when ranking, all of them. Without it each person appears once per historical salary row."
+  - "amount_cents and budget_cents are CENTS. Divide by 100.0, including inside SUM/AVG/MIN/MAX."
+  - "Department names are title-cased: Engineering, Sales, Marketing, Finance, People Operations."
+  - "Active project = ended_on IS NULL. hr.projects has NO status column."
+  - "attendance.hours means hours WORKED and is 0.00 on PTO/SICK rows. Count PTO rows, never SUM(hours)."
+  - "Employees link to projects ONLY via hr.project_members. Never join employees to projects on dept_id."
+  - "project_members fans out one row per membership. Use COUNT(DISTINCT employee_id)."
+
+joins:
+  - "hr.employees.dept_id -> hr.departments.id"
+  - "hr.salaries.employee_id -> hr.employees.id"
+  - "hr.attendance.employee_id -> hr.employees.id"
+  - "hr.project_members.employee_id -> hr.employees.id"
+  - "hr.project_members.project_id -> hr.projects.id"
+  - "hr.projects.dept_id -> hr.departments.id"

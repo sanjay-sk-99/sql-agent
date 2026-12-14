@@ -1,0 +1,70 @@
+# Golden question set. Each question targets specific traps.
+# Phase 1 is expected to FAIL most of these -- that failure is the baseline.
+# Phase 2 is measured against it.
+
+- id: top_paid_engineering
+  question: "Show me the top 5 highest-paid employees in the engineering department"
+  traps: [casing, cents, effective_dating, status]
+  expected_sql: |
+    SELECT e.full_name, s.amount_cents / 100.0 AS salary_usd
+    FROM hr.employees e
+    JOIN hr.salaries s ON s.employee_id = e.id AND s.end_date IS NULL
+    JOIN hr.departments d ON d.id = e.dept_id
+    WHERE d.name = 'Engineering' AND e.status = 'A'
+    ORDER BY s.amount_cents DESC
+    LIMIT 5
+
+- id: headcount_by_dept
+  question: "How many employees are in each department?"
+  traps: [status]
+  expected_sql: |
+    SELECT d.name, COUNT(*) AS headcount
+    FROM hr.employees e
+    JOIN hr.departments d ON d.id = e.dept_id
+    WHERE e.status = 'A'
+    GROUP BY d.name
+    ORDER BY headcount DESC
+
+- id: avg_salary_by_dept
+  question: "What is the average salary by department?"
+  traps: [cents, effective_dating, status]
+  expected_sql: |
+    SELECT d.name, AVG(s.amount_cents) / 100.0 AS avg_salary_usd
+    FROM hr.employees e
+    JOIN hr.salaries s ON s.employee_id = e.id AND s.end_date IS NULL
+    JOIN hr.departments d ON d.id = e.dept_id
+    WHERE e.status = 'A'
+    GROUP BY d.name
+    ORDER BY avg_salary_usd DESC
+
+- id: total_payroll
+  question: "What is our total monthly payroll cost?"
+  traps: [cents, effective_dating, status]
+  expected_sql: |
+    SELECT SUM(s.amount_cents) / 100.0 AS total_payroll_usd
+    FROM hr.employees e
+    JOIN hr.salaries s ON s.employee_id = e.id AND s.end_date IS NULL
+    WHERE e.status = 'A'
+
+- id: pto_days
+  question: "List the top 10 employees by number of PTO days taken, most first, breaking ties alphabetically by name"
+  traps: [entry_type, status]
+  expected_sql: |
+    SELECT e.full_name, COUNT(*) AS pto_days
+    FROM hr.attendance a
+    JOIN hr.employees e ON e.id = a.employee_id
+    WHERE a.entry_type = 'PTO'
+    GROUP BY e.full_name
+    ORDER BY pto_days DESC, e.full_name ASC
+    LIMIT 10
+
+- id: engineers_on_projects
+  question: "How many engineers are working on active projects?"
+  traps: [casing, fanout, status]
+  expected_sql: |
+    SELECT COUNT(DISTINCT pm.employee_id) AS engineers
+    FROM hr.project_members pm
+    JOIN hr.projects p ON p.id = pm.project_id AND p.ended_on IS NULL
+    JOIN hr.employees e ON e.id = pm.employee_id
+    JOIN hr.departments d ON d.id = e.dept_id
+    WHERE d.name = 'Engineering' AND e.status = 'A'
