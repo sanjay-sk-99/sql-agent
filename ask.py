@@ -93,16 +93,49 @@ def render_agent(state) -> int:
     return 0
 
 
+def run_chat(provider: str) -> int:
+    from sqlagent.agent.graph import ask as agent_ask
+    from sqlagent.llm import Turn, render_history
+
+    print(f"{DIM}chat | provider: {provider} | type 'exit' to quit{RESET}")
+    turns: list[Turn] = []
+    while True:
+        try:
+            question = input(f"\n{BOLD}> {RESET}").strip()
+        except EOFError:
+            break
+        if not question or question.lower() in {"exit", "quit"}:
+            break
+        state = agent_ask(question, provider, history=render_history(turns))
+        render_agent(state)
+        result, explanation = state.get("result"), state.get("explanation")
+        if result is not None and result.ok and explanation:
+            turns.append(Turn(question, state.get("sql") or "", explanation))
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Natural-language to SQL")
-    p.add_argument("question", nargs="+")
+    p.add_argument("question", nargs="*")
     p.add_argument("--provider", choices=["ollama", "gemini"], default=None)
     p.add_argument("--baseline", action="store_true",
                    help="use the Phase 1 naive pipeline instead of the agent")
+    p.add_argument("--chat", action="store_true",
+                   help="interactive multi-turn session with conversation memory")
     args = p.parse_args()
 
-    question = " ".join(args.question)
     provider = args.provider or settings.llm_provider
+
+    if args.chat:
+        if args.question:
+            p.error("--chat does not take a question argument; it prompts interactively")
+        if args.baseline:
+            p.error("--chat is not supported with --baseline (the naive pipeline has no memory)")
+        return run_chat(provider)
+
+    if not args.question:
+        p.error("question is required unless --chat is given")
+    question = " ".join(args.question)
     mode = "baseline" if args.baseline else "agent"
     print(f"{DIM}{mode} | provider: {provider} | {question}{RESET}")
 

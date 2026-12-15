@@ -454,7 +454,7 @@ Two files carry the weight: `guard.py` (the security boundary) and `test_guard.p
 | **1** | Single-shot NL→SQL. No agent | `ask.py` runs end to end — and visibly fails 2–4 traps |
 | **2** | LangGraph: schema retrieval, guard feedback, repair loop | The traps from Phase 1 now pass |
 | **3** | Explanation (no chart — dropped by decision) | Results come back with a one-sentence plain-English answer; SQL and rows still shown |
-| **4** | Conversation memory | A follow-up question in `ask.py`, same terminal session, correctly resolves against the prior question/answer |
+| **4** | Conversation memory | A follow-up question in `ask.py`, same terminal session (interactive chat mode), correctly resolves against the prior question/answer |
 | **5** | SSE streaming + React UI | Agent trace visible live in the browser; chat carries memory across turns |
 | **6** | Eval harness | 30 golden questions scored by result-set equivalence |
 | **7** | Deploy | Running somewhere other than localhost |

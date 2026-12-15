@@ -58,6 +58,7 @@ def build(client: LLMClient) -> "CompiledGraph":  # noqa: F821
     return g.compile()
 
 
-def ask(question: str, provider: str | None = None) -> AgentState:
+def ask(question: str, provider: str | None = None, history: str = "") -> AgentState:
     graph = build(get_client(provider))
-    return graph.invoke({"question": question, "attempts": 0, "trace": []})
+    return graph.invoke({"question": question, "attempts": 0, "trace": [],
+                          "history": history or None})

@@ -67,6 +67,41 @@ def test_unparseable_sql_defers_to_guard():
     assert check("this is not sql at all ;;;").ok
 
 
+def test_unconverted_cents_in_an_inner_subquery_does_not_count():
+    """A subquery can legitimately keep a *_cents column unconverted when it's
+    only used internally (e.g. matched against another cents column in a join
+    condition) and never reaches the final output.
+
+    Checking every SELECT in the tree instead of just the outermost one made
+    this false-positive: a query whose displayed column WAS correctly divided
+    still got flagged because of an inner, undisplayed MAX(amount_cents).
+    """
+    ok = check(
+        "SELECT d.name, e.full_name, s.amount_cents / 100.0 "
+        "FROM (SELECT e2.dept_id, MAX(s2.amount_cents) AS max_amount "
+        "      FROM hr.employees e2 JOIN hr.salaries s2 "
+        "      ON s2.employee_id = e2.id AND s2.end_date IS NULL "
+        "      WHERE e2.status = 'A' GROUP BY e2.dept_id) top_sal "
+        "JOIN hr.departments d ON d.id = top_sal.dept_id "
+        "JOIN hr.employees e ON e.dept_id = d.id AND e.status = 'A' "
+        "JOIN hr.salaries s ON s.employee_id = e.id AND s.end_date IS NULL "
+        "AND s.amount_cents = top_sal.max_amount"
+    )
+    assert ok.ok, ok.message
+
+
+def test_unconverted_cents_in_the_final_output_still_flagged():
+    """The narrowed check must still catch the real mistake: a *_cents column
+    that IS part of what's actually displayed, via a scalar subquery."""
+    ok = check(
+        "SELECT e.full_name, "
+        "(SELECT MAX(s.amount_cents) FROM hr.salaries s WHERE s.employee_id = e.id) "
+        "FROM hr.employees e"
+    )
+    assert not ok.ok
+    assert "100.0" in ok.message
+
+
 def test_violation_message_tells_the_model_what_to_add():
     """The repair loop is only effective when feedback is specific."""
     msg = check("SELECT COUNT(*) FROM hr.employees e").message

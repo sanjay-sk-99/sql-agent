@@ -60,7 +60,8 @@ def retrieve_schema(state: AgentState) -> dict:
 
 
 def draft_sql(state: AgentState, client: LLMClient) -> dict:
-    draft = client.draft_sql(state["question"], state["schema_ctx"] or "")
+    draft = client.draft_sql(state["question"], state["schema_ctx"] or "",
+                              state.get("history") or "")
     return {
         "sql": draft.sql,
         "reasoning": draft.reasoning,
@@ -115,7 +116,10 @@ def execute(state: AgentState) -> dict:
             "error_detail": "query ran successfully but returned no rows",
             "trace": [{"step": "execute", "detail": "0 rows — probing for a literal mismatch"}],
         }
-    return {"result": result,
+    # A policy violation that survived every repair still gets run (see
+    # route_after_policy) -- clear it here so a good result isn't misread by
+    # route_after_execute as a failure that needs to give up.
+    return {"result": result, "error": None, "error_detail": None,
             "trace": [{"step": "execute", "detail": f"{len(result.rows)} rows"}]}
 
 
@@ -152,6 +156,7 @@ def repair(state: AgentState, client: LLMClient) -> dict:
     draft = client.repair(
         state["question"], state["schema_ctx"] or "", previous,
         failure, state.get("hints") or "", attempt=attempts,
+        history=state.get("history") or "",
     )
 
     # A repair that produces the same SQL is not a repair. Stop rather than

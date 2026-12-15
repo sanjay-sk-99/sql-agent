@@ -50,6 +50,7 @@ class AgentState(TypedDict, total=False):
 
     schema_ctx: str | None       # DDL + sample values + semantic layer
     hints: str | None            # value-probe findings fed into a repair
+    history: str | None          # rendered prior turns, for follow-up questions
 
     sql: str | None
     reasoning: str | None

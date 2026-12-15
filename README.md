@@ -58,6 +58,27 @@ uv run ask.py "how many engineers are on active projects?"
 | *(none)* | The Phase 2 agent — schema + semantic layer + guard + policy + repair loop |
 | `--baseline` | The Phase 1 naive pipeline: one LLM call, no agent. For comparison |
 | `--provider gemini` | Use Gemini instead of the local model (needs a key in `.env`) |
+| `--chat` | Interactive multi-turn session with conversation memory (not available with `--baseline`) |
+
+## Chat mode
+
+Every single-shot question above starts from nothing — no memory of anything
+asked before. `--chat` keeps a short history of the last few turns in memory
+for one terminal session, so a follow-up question can refer back:
+
+```
+$ uv run ask.py --chat
+> how many employees are active?
+Answer  53 employees are currently active.
+
+> what about just engineering?
+Answer  22 active employees work in Engineering.
+```
+
+The second question never says "active" or "employees" — the agent resolves
+it from the first turn's SQL and answer. Type `exit` (or Ctrl-D) to end the
+session. Only successful turns are remembered; a question that ends in
+`give_up` has nothing trustworthy to hand the next one.
 
 ## Reading the output
 
@@ -135,13 +156,13 @@ picked an arbitrary 10.)
 ## Tests
 
 ```bash
-uv run pytest                   # 62 tests, no database or model needed
+uv run pytest                   # 75 tests, no database or model needed
 ```
 
 - `tests/test_guard.py` — 22 attacks that must be rejected. The threat model as code
-- `tests/test_policy.py` — business invariants: status filter, effective dating, money scaling
-- `tests/test_nodes.py` — explain_results degrades gracefully when the LLM call fails or returns nothing
-- `tests/test_llm.py` — the explain() prompt samples and notes truncation correctly
+- `tests/test_policy.py` — business invariants: status filter, effective dating, money scaling (only the final output is checked, not an internal subquery's)
+- `tests/test_nodes.py` — explain_results degrades gracefully when the LLM call fails or returns nothing; draft_sql/repair forward conversation history to the client
+- `tests/test_llm.py` — the explain() prompt samples and notes truncation correctly; history renders capped, and only appears in a prompt when given
 
 ## Troubleshooting
 

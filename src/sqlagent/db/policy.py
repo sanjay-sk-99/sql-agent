@@ -59,21 +59,35 @@ def _unresolved_qualifiers(tree: exp.Expression) -> set[str]:
     return used - available
 
 
+def _output_projections(tree: exp.Expression) -> list[exp.Expression]:
+    """The final, displayed SELECT's own projections -- not an inner subquery's.
+
+    A subquery can legitimately leave a *_cents column unconverted (e.g. to
+    compare it against another cents column in a join condition) as long as
+    it never reaches the output. Only what the outermost query actually
+    projects should be checked.
+    """
+    if isinstance(tree, exp.Select):
+        return list(tree.expressions)
+    if isinstance(tree, (exp.Union, exp.Intersect, exp.Except)):
+        return _output_projections(tree.left) + _output_projections(tree.right)
+    return []
+
+
 def _unscaled_money(tree: exp.Expression) -> bool:
     """True if a *_cents column is output without being divided."""
-    for select in tree.find_all(exp.Select):
-        for projection in select.expressions:
-            for col in projection.find_all(exp.Column):
-                if col.name.lower() not in MONEY_COLUMNS:
-                    continue
-                node, scaled = col, False
-                while node is not None and node is not projection.parent:
-                    if isinstance(node, exp.Div):
-                        scaled = True
-                        break
-                    node = node.parent
-                if not scaled:
-                    return True
+    for projection in _output_projections(tree):
+        for col in projection.find_all(exp.Column):
+            if col.name.lower() not in MONEY_COLUMNS:
+                continue
+            node, scaled = col, False
+            while node is not None and node is not projection.parent:
+                if isinstance(node, exp.Div):
+                    scaled = True
+                    break
+                node = node.parent
+            if not scaled:
+                return True
     return False
 
 

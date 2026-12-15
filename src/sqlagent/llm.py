@@ -6,6 +6,7 @@ Phase 1 needs draft_sql only. repair() and explain() arrive in Phases 2 and 3.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Protocol
 
 from pydantic import BaseModel, Field
@@ -38,6 +39,9 @@ SYSTEM = (
     "- If the question ranks or orders by a value (highest, most, top N, lowest),\n"
     "  include that value as an output column -- it is being asked for even when\n"
     "  not named explicitly, since it is what makes the ranking checkable.\n"
+    "- If 'Previous conversation' is given, use it to resolve references like\n"
+    "  'they', 'that department', or 'what about' -- answer only the NEW\n"
+    "  question, do not repeat the old one's rows.\n"
     "- Follow every BUSINESS RULE given. They override what column names suggest.\n"
     "- Return JSON with keys 'sql' and 'reasoning'.\n"
     "\nBefore returning, check your query against this list:\n"
@@ -48,8 +52,13 @@ SYSTEM = (
 )
 
 
-def _user_prompt(question: str, schema: str) -> str:
-    return f"Schema:\n{schema}\n\nQuestion: {question}\n\nWrite the SQL."
+def _history_block(history: str) -> str:
+    return f"Previous conversation:\n{history}\n\n" if history else ""
+
+
+def _user_prompt(question: str, schema: str, history: str = "") -> str:
+    return (f"Schema:\n{schema}\n\n{_history_block(history)}"
+            f"Question: {question}\n\nWrite the SQL.")
 
 
 REPAIR_SYSTEM = (
@@ -61,6 +70,9 @@ REPAIR_SYSTEM = (
     "- If a column does not exist, find the right table for it in the schema.\n"
     "- If the question ranks or orders by a value (highest, most, top N, lowest),\n"
     "  the output must include that value as a column.\n"
+    "- If 'Previous conversation' is given, use it to resolve references like\n"
+    "  'they', 'that department', or 'what about' -- answer only the NEW\n"
+    "  question, do not repeat the old one's rows.\n"
     "- Return JSON with keys 'sql' and 'reasoning'.\n"
     "\nBefore returning, check your query against this list:\n"
     "  1. Does it touch hr.employees? Then it needs WHERE e.status = 'A'.\n"
@@ -70,14 +82,35 @@ REPAIR_SYSTEM = (
 )
 
 
-def _repair_prompt(question: str, schema: str, sql: str, failure: str, hints: str = "") -> str:
+def _repair_prompt(question: str, schema: str, sql: str, failure: str,
+                    hints: str = "", history: str = "") -> str:
     extra = f"\n\nLookups performed:\n{hints}" if hints else ""
     return (
-        f"Schema:\n{schema}\n\n"
+        f"Schema:\n{schema}\n\n{_history_block(history)}"
         f"Question: {question}\n\n"
         f"This query failed:\n{sql}\n\n"
         f"Failure:\n{failure}{extra}\n\n"
         "Write the corrected SQL."
+    )
+
+
+MAX_HISTORY_TURNS = 3
+
+
+@dataclass
+class Turn:
+    question: str
+    sql: str
+    explanation: str
+
+
+def render_history(turns: list[Turn]) -> str:
+    """Last few turns as compact Q/SQL/A blocks -- bounded, so it never
+    crowds out the schema/semantic-layer rules the way an unbounded
+    transcript would."""
+    recent = turns[-MAX_HISTORY_TURNS:]
+    return "\n\n".join(
+        f"Q: {t.question}\nSQL: {t.sql}\nA: {t.explanation}" for t in recent
     )
 
 
@@ -125,9 +158,9 @@ def _explain_prompt(question: str, sql: str, columns: list[str],
 
 
 class LLMClient(Protocol):
-    def draft_sql(self, question: str, schema: str) -> SqlDraft: ...
-    def repair(self, question: str, schema: str, sql: str,
-               failure: str, hints: str = "", attempt: int = 1) -> SqlDraft: ...
+    def draft_sql(self, question: str, schema: str, history: str = "") -> SqlDraft: ...
+    def repair(self, question: str, schema: str, sql: str, failure: str,
+               hints: str = "", attempt: int = 1, history: str = "") -> SqlDraft: ...
     def explain(self, question: str, sql: str, columns: list[str],
                 rows: list[tuple], truncated: bool) -> str: ...
 
@@ -141,26 +174,26 @@ class OllamaClient:
         self._ollama = ollama
         self.model = model or settings.ollama_model
 
-    def draft_sql(self, question: str, schema: str) -> SqlDraft:
+    def draft_sql(self, question: str, schema: str, history: str = "") -> SqlDraft:
         resp = self._ollama.chat(
             model=self.model,
             messages=[
                 {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": _user_prompt(question, schema)},
+                {"role": "user", "content": _user_prompt(question, schema, history)},
             ],
             format=SQL_SCHEMA,
             options={"temperature": 0},
         )
         return SqlDraft(**json.loads(resp["message"]["content"]))
 
-    def repair(self, question: str, schema: str, sql: str,
-               failure: str, hints: str = "", attempt: int = 1) -> SqlDraft:
+    def repair(self, question: str, schema: str, sql: str, failure: str,
+               hints: str = "", attempt: int = 1, history: str = "") -> SqlDraft:
         resp = self._ollama.chat(
             model=self.model,
             messages=[
                 {"role": "system", "content": REPAIR_SYSTEM},
                 {"role": "user",
-                 "content": _repair_prompt(question, schema, sql, failure, hints)},
+                 "content": _repair_prompt(question, schema, sql, failure, hints, history)},
             ],
             format=SQL_SCHEMA,
             # Temperature 0 makes a retry byte-identical to the failed attempt.
@@ -194,12 +227,12 @@ class GeminiClient:
         self._client = genai.Client(api_key=settings.gemini_api_key)
         self.model = model or settings.gemini_model
 
-    def draft_sql(self, question: str, schema: str) -> SqlDraft:
+    def draft_sql(self, question: str, schema: str, history: str = "") -> SqlDraft:
         from google.genai import types
 
         resp = self._client.models.generate_content(
             model=self.model,
-            contents=_user_prompt(question, schema),
+            contents=_user_prompt(question, schema, history),
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM,
                 response_mime_type="application/json",
@@ -209,13 +242,13 @@ class GeminiClient:
         )
         return SqlDraft(**json.loads(resp.text))
 
-    def repair(self, question: str, schema: str, sql: str,
-               failure: str, hints: str = "", attempt: int = 1) -> SqlDraft:
+    def repair(self, question: str, schema: str, sql: str, failure: str,
+               hints: str = "", attempt: int = 1, history: str = "") -> SqlDraft:
         from google.genai import types
 
         resp = self._client.models.generate_content(
             model=self.model,
-            contents=_repair_prompt(question, schema, sql, failure, hints),
+            contents=_repair_prompt(question, schema, sql, failure, hints, history),
             config=types.GenerateContentConfig(
                 system_instruction=REPAIR_SYSTEM,
                 response_mime_type="application/json",
