@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hrdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Mounted individually (not the whole db/ dir) so rebuild.sh -- which
+      # assumes a local trust-auth Postgres -- doesn't get picked up too.
+      - ./backend/db/001_schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ./backend/db/002_roles.sql:/docker-entrypoint-initdb.d/002_roles.sql:ro
+      - ./backend/db/003_seed.sql:/docker-entrypoint-initdb.d/003_seed.sql:ro
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    # Not published -- only the backend talks to this, over the compose network.
+
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      - db
+      - ollama
+    environment:
+      HRDB_OWNER_DSN: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/hrdb
+      # sql_agent's password is set in backend/db/002_roles.sql, which only
+      # runs once against a fresh volume -- this must match whatever's there.
+      HRDB_AGENT_DSN: postgresql://sql_agent:${SQL_AGENT_PASSWORD}@db:5432/hrdb
+      LLM_PROVIDER: ollama
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: qwen2.5-coder:3b
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS}
+      MAX_ROWS: "1000"
+      STATEMENT_TIMEOUT_MS: "10000"
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE: ${VITE_API_BASE}
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ollama_data:
