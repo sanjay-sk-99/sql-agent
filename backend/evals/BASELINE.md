@@ -70,7 +70,7 @@ better prompt. That is what the semantic layer is for.
 
 ```bash
 ./db/rebuild.sh                           # rebuild hrdb from scratch
-uv run python evals/baseline_run.py ollama
+uv run python evals/run.py baseline ollama
 ```
 
 Scoring is by result-set equivalence (same rows, order-insensitive), not string
