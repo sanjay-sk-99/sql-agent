@@ -412,34 +412,35 @@ It also gives Phase 6 something genuinely interesting to measure: **how much mod
 
 ```
 sql-agent/
-├─ pyproject.toml                 uv-managed, Python 3.12+
-├─ .env.example
-├─ db/
-│  ├─ 001_schema.sql              the DDL from §7
-│  ├─ 002_roles.sql               the grants from §5
-│  └─ 003_seed.sql                ~60 employees, 5 depts, salary history
-├─ src/sqlagent/
-│  ├─ config.py                   pydantic-settings
+├─ backend/                       Python, uv-managed, Python 3.12+
+│  ├─ pyproject.toml
+│  ├─ .env.example
 │  ├─ db/
-│  │  ├─ pool.py                  two pools: owner + agent
-│  │  ├─ guard.py                 ★ the AST validator
-│  │  ├─ executor.py              row cap, byte cap, read-only txn
-│  │  └─ introspect.py            catalog + get_schema
-│  ├─ agent/                      (Phase 2)
-│  │  ├─ graph.py                 LangGraph wiring — nodes + edges
-│  │  ├─ state.py                 AgentState
-│  │  ├─ nodes/                   route, retrieve_schema, draft, repair, explain
-│  │  └─ tools/                   list_tables, get_schema, search_values, run_sql
-│  ├─ semantics/model.yaml        the hand-written layer from §8
-│  ├─ llm.py                      LLMClient protocol + implementations
-│  └─ baseline.py                 Phase 1: single-shot NL→SQL
-├─ evals/
-│  ├─ questions.yaml              golden Q→SQL pairs
-│  └─ run.py                      accuracy harness
-├─ api/                           FastAPI routes + SSE  (Phase 5)
-├─ frontend/                      React: chat, SQL viewer, results, trace  (Phase 5)
-├─ tests/test_guard.py            ★ adversarial suite
-└─ ask.py                         CLI entrypoint
+│  │  ├─ 001_schema.sql           the DDL from §7
+│  │  ├─ 002_roles.sql            the grants from §5
+│  │  └─ 003_seed.sql             ~60 employees, 5 depts, salary history
+│  ├─ sqlagent/
+│  │  ├─ config.py                pydantic-settings
+│  │  ├─ db/
+│  │  │  ├─ guard.py              ★ the AST validator (is this SQL safe?)
+│  │  │  ├─ policy.py             business invariants (is this SQL correct?)
+│  │  │  ├─ executor.py           row cap, byte cap, read-only txn
+│  │  │  └─ introspect.py         catalog + get_schema
+│  │  ├─ agent/                   (Phase 2+)
+│  │  │  ├─ graph.py              LangGraph wiring — nodes + edges
+│  │  │  ├─ state.py              AgentState
+│  │  │  ├─ nodes.py              every step, and the routing functions
+│  │  │  └─ semantics.py          loads + renders semantics/model.yaml
+│  │  ├─ semantics/model.yaml     the hand-written layer from §8
+│  │  ├─ llm.py                   LLMClient protocol + implementations
+│  │  └─ baseline.py              Phase 1: single-shot NL→SQL
+│  ├─ evals/
+│  │  ├─ questions.yaml           golden Q→SQL pairs
+│  │  └─ run.py                   accuracy harness
+│  ├─ api/                        FastAPI routes + SSE  (Phase 5)
+│  ├─ tests/
+│  └─ ask.py                      CLI entrypoint
+└─ frontend/                      React: chat, trace, results  (Phase 5)
 ```
 
 Two files carry the weight: `guard.py` (the security boundary) and `test_guard.py` (proof it holds). Everything else is plumbing.

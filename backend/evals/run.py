@@ -17,7 +17,7 @@ from pathlib import Path
 import psycopg
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sqlagent.config import settings  # noqa: E402
 

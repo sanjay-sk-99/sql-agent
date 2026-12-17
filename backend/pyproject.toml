@@ -11,6 +11,8 @@ dependencies = [
     "pyyaml>=6.0",
     "python-dotenv>=1.0",
     "langgraph>=1.2.25",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
 ]
 
 [project.optional-dependencies]
@@ -22,11 +24,16 @@ dev = ["pytest>=8.3", "pytest-asyncio>=0.24"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["."]
+
+[tool.pyright]
+# Mirrors the pytest pythonpath above -- pytest's setting is pytest-only and
+# Pylance/Pyright never reads it, so this needs restating here.
+extraPaths = ["."]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sqlagent"]
+packages = ["sqlagent"]

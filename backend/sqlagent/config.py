@@ -17,5 +17,13 @@ class Settings(BaseSettings):
     max_rows: int = 1000
     statement_timeout_ms: int = 10_000
 
+    # Comma-separated. Local dev talks to Vite's default port; a deployment
+    # adds its frontend's real origin via the FRONTEND_ORIGINS env var.
+    frontend_origins: str = "http://localhost:5173"
+
+    @property
+    def frontend_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
+
 
 settings = Settings()

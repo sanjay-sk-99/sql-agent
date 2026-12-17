@@ -62,3 +62,15 @@ def ask(question: str, provider: str | None = None, history: str = "") -> AgentS
     graph = build(get_client(provider))
     return graph.invoke({"question": question, "attempts": 0, "trace": [],
                           "history": history or None})
+
+
+def astream_ask(question: str, provider: str | None = None, history: str = ""):
+    """Like ask(), but yields (mode, payload) pairs as each node completes --
+    "updates" is {node_name: <dict that node returned>}, "values" is the full
+    merged state so far. Phase 5's API layer forwards "updates" trace entries
+    live and keeps the last "values" payload as the final answer."""
+    graph = build(get_client(provider))
+    return graph.astream(
+        {"question": question, "attempts": 0, "trace": [], "history": history or None},
+        stream_mode=["updates", "values"],
+    )

@@ -2,7 +2,12 @@
 
 Ask questions in plain English, get answers from a PostgreSQL database.
 
+Two folders: `backend/` (Python — the agent, the CLI, the API) and
+`frontend/` (React — the web UI). Every `uv run` command below runs from
+`backend/`.
+
 ```bash
+cd backend
 uv run ask.py "how many people work in Sales?"
 ```
 
@@ -41,12 +46,13 @@ pgrep -f "ollama serve" || ollama serve &     # Ollama, for the local model
 If the database is missing or you want a clean slate:
 
 ```bash
-./db/rebuild.sh                 # drops and rebuilds hrdb, idempotent
+cd backend && ./db/rebuild.sh   # drops and rebuilds hrdb, idempotent
 ```
 
 ## Asking questions
 
 ```bash
+cd backend
 uv run ask.py "what is the total payroll cost?"
 uv run ask.py "which department has the highest average salary?"
 uv run ask.py "who are the top 5 earners in Engineering?"
@@ -67,7 +73,7 @@ asked before. `--chat` keeps a short history of the last few turns in memory
 for one terminal session, so a follow-up question can refer back:
 
 ```
-$ uv run ask.py --chat
+$ cd backend && uv run ask.py --chat
 > how many employees are active?
 Answer  53 employees are currently active.
 
@@ -79,6 +85,22 @@ The second question never says "active" or "employees" — the agent resolves
 it from the first turn's SQL and answer. Type `exit` (or Ctrl-D) to end the
 session. Only successful turns are remembered; a question that ends in
 `give_up` has nothing trustworthy to hand the next one.
+
+## Running the web UI
+
+The same chat experience, in a browser, with the trace streaming in live
+instead of printing once the agent finishes. Two servers, both need to be up:
+
+```bash
+cd backend && uv run uvicorn api.main:app --reload --port 8000   # FastAPI + SSE
+cd frontend && npm install && npm run dev                        # React, http://localhost:5173
+```
+
+Each browser tab gets its own conversation (a session id kept in
+`sessionStorage`), the same memory rule as `--chat` — only a successful turn
+is remembered, and "New conversation" starts a fresh one. The frontend calls
+the backend cross-origin (`:5173` → `:8000`); `api/main.py`'s `CORSMiddleware`
+is what allows that.
 
 ## Reading the output
 
@@ -119,6 +141,7 @@ only the row with `end_date IS NULL` is current, and `status` is `A`/`T`/`L`.
 A wrong answer here usually looks completely plausible. Compare the two:
 
 ```bash
+cd backend
 uv run ask.py "what is the total payroll cost?" --baseline   # 7,694,000  WRONG
 uv run ask.py "what is the total payroll cost?"              # 6,762,000  right
 ```
@@ -128,6 +151,7 @@ The baseline is off by $932,000 and nothing in its output says so.
 ## Scoring
 
 ```bash
+cd backend
 uv run python evals/run.py agent      ollama    # 6/6
 uv run python evals/run.py baseline   ollama    # 1/6
 ```
@@ -156,13 +180,15 @@ picked an arbitrary 10.)
 ## Tests
 
 ```bash
-uv run pytest                   # 75 tests, no database or model needed
+cd backend
+uv run pytest                   # 83 tests, no database or model needed
 ```
 
 - `tests/test_guard.py` — 22 attacks that must be rejected. The threat model as code
 - `tests/test_policy.py` — business invariants: status filter, effective dating, money scaling (only the final output is checked, not an internal subquery's)
 - `tests/test_nodes.py` — explain_results degrades gracefully when the LLM call fails or returns nothing; draft_sql/repair forward conversation history to the client
 - `tests/test_llm.py` — the explain() prompt samples and notes truncation correctly; history renders capped, and only appears in a prompt when given
+- `tests/test_api.py` — the web API's JSON/SSE serialization and per-session history store
 
 ## Troubleshooting
 
@@ -173,19 +199,24 @@ uv run pytest                   # 75 tests, no database or model needed
 | `model 'x' not found` | `ollama pull qwen2.5-coder:3b` |
 | Answers look wrong | Run with `--baseline` to see if the agent is helping; check the trace |
 | `0 rows` | Look for a `probe` line — usually a text literal that matched nothing |
+| Browser console shows a CORS error | Confirm the frontend is actually on `:5173` — `api/main.py`'s `CORSMiddleware` only allows that exact origin |
 
 ## Where things live
 
 | Path | What |
 | --- | --- |
-| `ask.py` | CLI |
-| `src/sqlagent/agent/graph.py` | The LangGraph wiring |
-| `src/sqlagent/agent/nodes.py` | Each step, and the routing decisions |
-| `src/sqlagent/db/guard.py` | Security: is this SQL safe? |
-| `src/sqlagent/db/policy.py` | Correctness: is this SQL right for our data? |
-| `src/sqlagent/semantics/model.yaml` | The business rules — **tune this first** when answers are wrong |
-| `db/` | Schema, roles, seed data |
-| `evals/` | Golden questions, scoring, and the recorded results |
+| `backend/ask.py` | CLI |
+| `backend/api/` | FastAPI app — routes, sessions, SSE/JSON serialization |
+| `backend/sqlagent/agent/graph.py` | The LangGraph wiring |
+| `backend/sqlagent/agent/nodes.py` | Each step, and the routing decisions |
+| `backend/sqlagent/db/guard.py` | Security: is this SQL safe? |
+| `backend/sqlagent/db/policy.py` | Correctness: is this SQL right for our data? |
+| `backend/sqlagent/semantics/model.yaml` | The business rules — **tune this first** when answers are wrong |
+| `backend/db/` | Schema, roles, seed data |
+| `backend/evals/` | Golden questions, scoring, and the recorded results |
+| `frontend/src/App.jsx` | The chat UI — session id, turn list, input |
+| `frontend/src/api.js` | Reads the SSE stream by hand (`fetch` + `ReadableStream`, not `EventSource`) |
 
-Design rationale: [ARCHITECTURE.md](ARCHITECTURE.md) ·
-Results: [evals/BASELINE.md](evals/BASELINE.md), [evals/PHASE2.md](evals/PHASE2.md)
+Design rationale: [ARCHITECTURE.md](ARCHITECTURE.md) · Challenges and decisions
+log: [CHALLENGES.md](CHALLENGES.md) ·
+Results: [backend/evals/BASELINE.md](backend/evals/BASELINE.md), [backend/evals/PHASE2.md](backend/evals/PHASE2.md)
