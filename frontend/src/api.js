@@ -1,6 +1,9 @@
 // The FastAPI origin. CORS (api/main.py) is what makes calling it directly
 // from the Vite dev server's different origin (:5173) work.
-const API_BASE = import.meta.env.VITE_API_BASE;
+// Trailing slash stripped -- a VITE_API_BASE set with one would otherwise
+// double up with the leading slash below (`.../` + `/api/chat`), which
+// FastAPI treats as a 404, not a redirect.
+const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 
 // Native EventSource only supports GET with no custom body, which doesn't
 // fit sending {session_id, question, provider} together. So this reads the
