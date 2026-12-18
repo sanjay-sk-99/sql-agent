@@ -4,7 +4,7 @@
 -- Idempotent: a role with dependent privileges cannot be dropped.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sql_agent') THEN
-    CREATE ROLE sql_agent LOGIN PASSWORD 'agent_dev_pw';
+    CREATE ROLE sql_agent LOGIN PASSWORD 'agent-sql-101';
   END IF;
 END $$;
 

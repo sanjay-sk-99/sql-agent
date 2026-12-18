@@ -32,12 +32,14 @@ services:
       # sql_agent's password is set in backend/db/002_roles.sql, which only
       # runs once against a fresh volume -- this must match whatever's there.
       HRDB_AGENT_DSN: postgresql://sql_agent:${SQL_AGENT_PASSWORD}@db:5432/hrdb
-      LLM_PROVIDER: ollama
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: qwen2.5-coder:3b
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:3b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS}
-      MAX_ROWS: "1000"
-      STATEMENT_TIMEOUT_MS: "10000"
+      MAX_ROWS: ${MAX_ROWS:-1000}
+      STATEMENT_TIMEOUT_MS: ${STATEMENT_TIMEOUT_MS:-10000}
     ports:
       - "8000:8000"
     restart: unless-stopped
