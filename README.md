@@ -1,5 +1,7 @@
 # SQL Agent
 
+https://github.com/user-attachments/assets/0e754183-4db2-480d-9184-9604b263e372
+
 Ask questions in plain English, get answers from a PostgreSQL database.
 
 Two folders: `backend/` (Python — the agent, the CLI, the API) and
